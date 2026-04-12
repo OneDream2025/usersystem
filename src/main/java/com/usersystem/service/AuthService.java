@@ -70,51 +70,68 @@ public class AuthService {
         return new AuthResponse(token, expiresIn, savedUser.getUsername(), savedUser.getEmail());
     }
     
-    @Transactional
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByUsernameOrEmail(request.getUsernameOrEmail(), request.getUsernameOrEmail())
                 .orElseThrow(() -> new BusinessException("用户名或密码错误"));
-        
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
-            long remainingMinutes = java.time.Duration.between(
-                    LocalDateTime.now(), user.getLockedUntil()).toMinutes();
-            throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+
+        // 检查账户是否被锁定
+        if (user.getLockedUntil() != null) {
+            if (user.getLockedUntil().isAfter(LocalDateTime.now())) {
+                // 账户仍在锁定中
+                long remainingMinutes = java.time.Duration.between(
+                        LocalDateTime.now(), user.getLockedUntil()).toMinutes();
+                throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+            } else {
+                // 锁定期已过，清除锁定状态和重置失败次数
+                user.setLockedUntil(null);
+                user.setFailedLoginAttempts(0);
+                userRepository.save(user);
+            }
         }
-        
+
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(user.getUsername(), request.getPassword())
             );
-            
+
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            
+
+            // 登录成功，清除失败次数
             user.setFailedLoginAttempts(0);
             user.setLockedUntil(null);
             userRepository.save(user);
-            
+
             String token = tokenProvider.generateToken(user.getUsername(), request.isRememberMe());
             Long expiresIn = tokenProvider.getExpiration(request.isRememberMe());
-            
+
             logger.info("用户登录成功: username={}", user.getUsername());
-            
+
             return new AuthResponse(token, expiresIn, user.getUsername(), user.getEmail());
-            
+
         } catch (Exception e) {
-            throw handleFailedLogin(user);
+            // 登录失败，处理失败次数（独立事务，确保保存成功）
+            throw handleFailedLogin(user.getUsername());
         }
     }
     
-    private BusinessException handleFailedLogin(User user) {
-        int attempts = user.getFailedLoginAttempts() + 1;
+    @Transactional
+    public BusinessException handleFailedLogin(String username) {
+        // 重新查询用户，确保获取最新数据（独立事务）
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BusinessException("用户不存在"));
+
+        // 处理 null 情况，确保失败次数正确累加
+        Integer currentAttempts = user.getFailedLoginAttempts();
+        int attempts = (currentAttempts == null ? 0 : currentAttempts) + 1;
         user.setFailedLoginAttempts(attempts);
-        
+
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
             user.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES));
             logger.warn("账户已被锁定: username={}, attempts={}", user.getUsername(), attempts);
         }
-        
+
         userRepository.save(user);
-        
+
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
             return new BusinessException("密码错误次数过多，账户已被锁定30分钟");
         } else {
