@@ -16,6 +16,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.time.LocalDateTime;
 
@@ -30,15 +32,18 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final AuthenticationManager authenticationManager;
+    private final TransactionTemplate transactionTemplate;
     
     public AuthService(UserRepository userRepository, 
                        PasswordEncoder passwordEncoder,
                        JwtTokenProvider tokenProvider,
-                       AuthenticationManager authenticationManager) {
+                       AuthenticationManager authenticationManager,
+                       TransactionTemplate transactionTemplate) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
         this.authenticationManager = authenticationManager;
+        this.transactionTemplate = transactionTemplate;
     }
     
     @Transactional
@@ -75,10 +80,16 @@ public class AuthService {
         User user = userRepository.findByUsernameOrEmail(request.getUsernameOrEmail(), request.getUsernameOrEmail())
                 .orElseThrow(() -> new BusinessException("用户名或密码错误"));
         
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
-            long remainingMinutes = java.time.Duration.between(
-                    LocalDateTime.now(), user.getLockedUntil()).toMinutes();
-            throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+        if (user.getLockedUntil() != null) {
+            if (user.getLockedUntil().isAfter(LocalDateTime.now())) {
+                long remainingMinutes = java.time.Duration.between(
+                        LocalDateTime.now(), user.getLockedUntil()).toMinutes();
+                throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+            } else {
+                user.setFailedLoginAttempts(0);
+                user.setLockedUntil(null);
+                userRepository.save(user);
+            }
         }
         
         try {
@@ -113,7 +124,10 @@ public class AuthService {
             logger.warn("账户已被锁定: username={}, attempts={}", user.getUsername(), attempts);
         }
         
-        userRepository.save(user);
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        transactionTemplate.executeWithoutResult(status -> {
+            userRepository.save(user);
+        });
         
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
             return new BusinessException("密码错误次数过多，账户已被锁定30分钟");
