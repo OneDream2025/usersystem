@@ -70,41 +70,46 @@ public class AuthService {
         return new AuthResponse(token, expiresIn, savedUser.getUsername(), savedUser.getEmail());
     }
     
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByUsernameOrEmail(request.getUsernameOrEmail(), request.getUsernameOrEmail())
                 .orElseThrow(() -> new BusinessException("用户名或密码错误"));
         
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
-            long remainingMinutes = java.time.Duration.between(
-                    LocalDateTime.now(), user.getLockedUntil()).toMinutes();
-            throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+        if (user.getLockedUntil() != null) {
+            if (user.getLockedUntil().isAfter(LocalDateTime.now())) {
+                long remainingMinutes = java.time.Duration.between(
+                        LocalDateTime.now(), user.getLockedUntil()).toMinutes();
+                throw new BusinessException("账户已被锁定，请在 " + remainingMinutes + " 分钟后重试");
+            } else {
+                user.setFailedLoginAttempts(0);
+                user.setLockedUntil(null);
+                userRepository.save(user);
+            }
         }
         
-        try {
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(user.getUsername(), request.getPassword())
-            );
-            
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            
-            user.setFailedLoginAttempts(0);
-            user.setLockedUntil(null);
-            userRepository.save(user);
-            
-            String token = tokenProvider.generateToken(user.getUsername(), request.isRememberMe());
-            Long expiresIn = tokenProvider.getExpiration(request.isRememberMe());
-            
-            logger.info("用户登录成功: username={}", user.getUsername());
-            
-            return new AuthResponse(token, expiresIn, user.getUsername(), user.getEmail());
-            
-        } catch (Exception e) {
-            throw handleFailedLogin(user);
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            handleFailedLogin(user);
         }
+        
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(user.getUsername(), request.getPassword())
+        );
+        
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+        
+        String token = tokenProvider.generateToken(user.getUsername(), request.isRememberMe());
+        Long expiresIn = tokenProvider.getExpiration(request.isRememberMe());
+        
+        logger.info("用户登录成功: username={}", user.getUsername());
+        
+        return new AuthResponse(token, expiresIn, user.getUsername(), user.getEmail());
     }
     
-    private BusinessException handleFailedLogin(User user) {
+    private void handleFailedLogin(User user) {
         int attempts = user.getFailedLoginAttempts() + 1;
         user.setFailedLoginAttempts(attempts);
         
@@ -116,10 +121,10 @@ public class AuthService {
         userRepository.save(user);
         
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
-            return new BusinessException("密码错误次数过多，账户已被锁定30分钟");
+            throw new BusinessException("密码错误次数过多，账户已被锁定30分钟");
         } else {
             int remainingAttempts = MAX_LOGIN_ATTEMPTS - attempts;
-            return new BusinessException("密码错误，还剩 " + remainingAttempts + " 次尝试机会");
+            throw new BusinessException("密码错误，还剩 " + remainingAttempts + " 次尝试机会");
         }
     }
     
