@@ -3,6 +3,10 @@ package com.usersystem.entity;
 import javax.persistence.*;
 import java.time.LocalDateTime;
 
+/**
+ * 用户实体类
+ * 存储用户的基本信息，包括用户名、邮箱、密码、登录状态等
+ */
 @Entity
 @Table(name = "users")
 public class User {
@@ -28,10 +32,16 @@ public class User {
     
     @Column(name = "email_verified")
     private Boolean emailVerified = false;
-    
+
+    @Column(name = "nickname", length = 50)
+    private String nickname;
+
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
-    
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
     
@@ -101,7 +111,23 @@ public class User {
     public void setEmailVerified(Boolean emailVerified) {
         this.emailVerified = emailVerified;
     }
-    
+
+    public String getNickname() {
+        return nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public String getAvatarUrl() {
+        return avatarUrl;
+    }
+
+    public void setAvatarUrl(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }

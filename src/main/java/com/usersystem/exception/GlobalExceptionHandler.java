@@ -15,11 +15,21 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 全局异常处理器
+ * 统一处理系统中抛出的各类异常，返回标准化的API响应
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    
+
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    
+
+    /**
+     * 处理参数验证异常
+     *
+     * @param ex 参数验证异常
+     * @return 错误响应
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationExceptions(
             MethodArgumentNotValidException ex) {
@@ -29,12 +39,18 @@ public class GlobalExceptionHandler {
             String errorMessage = error.getDefaultMessage();
             errors.put(fieldName, errorMessage);
         });
-        
+
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error("参数验证失败: " + errors.values().iterator().next()));
     }
-    
+
+    /**
+     * 处理业务异常
+     *
+     * @param ex 业务异常
+     * @return 错误响应
+     */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
         logger.error("业务异常: {}", ex.getMessage());
@@ -42,21 +58,39 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(ex.getMessage()));
     }
-    
+
+    /**
+     * 处理凭据错误异常
+     *
+     * @param ex 凭据错误异常
+     * @return 错误响应
+     */
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadCredentialsException(BadCredentialsException ex) {
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
                 .body(ApiResponse.error("用户名或密码错误"));
     }
-    
+
+    /**
+     * 处理用户不存在异常
+     *
+     * @param ex 用户不存在异常
+     * @return 错误响应
+     */
     @ExceptionHandler(UsernameNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleUsernameNotFoundException(UsernameNotFoundException ex) {
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.error(ex.getMessage()));
     }
-    
+
+    /**
+     * 处理通用异常
+     *
+     * @param ex 异常
+     * @return 错误响应
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception ex) {
         logger.error("系统异常: ", ex);
