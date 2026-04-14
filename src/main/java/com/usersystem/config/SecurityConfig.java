@@ -21,6 +21,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 
+/**
+ * 安全配置类
+ * 配置Spring Security的安全策略、过滤器链、CORS等
+ */
 @Configuration
 @EnableWebSecurity
 @EnableGlobalMethodSecurity(prePostEnabled = true)
@@ -28,27 +32,57 @@ public class SecurityConfig {
     
     private final JwtTokenProvider tokenProvider;
     private final UserDetailsServiceImpl userDetailsService;
-    
+
+    /**
+     * 构造安全配置
+     *
+     * @param tokenProvider JWT令牌提供者
+     * @param userDetailsService 用户详情服务
+     */
     public SecurityConfig(JwtTokenProvider tokenProvider, UserDetailsServiceImpl userDetailsService) {
         this.tokenProvider = tokenProvider;
         this.userDetailsService = userDetailsService;
     }
-    
+
+    /**
+     * 配置密码编码器
+     *
+     * @return BCrypt密码编码器
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
-    
+
+    /**
+     * 获取认证管理器
+     *
+     * @param authConfig 认证配置
+     * @return 认证管理器
+     * @throws Exception 异常
+     */
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
         return authConfig.getAuthenticationManager();
     }
-    
+
+    /**
+     * 获取JWT认证过滤器
+     *
+     * @return JWT认证过滤器
+     */
     @Bean
     public JwtAuthenticationFilter jwtAuthenticationFilter() {
         return new JwtAuthenticationFilter(tokenProvider, userDetailsService);
     }
-    
+
+    /**
+     * 配置安全过滤器链
+     *
+     * @param http HTTP安全配置
+     * @return 安全过滤器链
+     * @throws Exception 异常
+     */
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -61,10 +95,15 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             .and()
             .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class);
-        
+
         return http.build();
     }
-    
+
+    /**
+     * 配置CORS跨域配置源
+     *
+     * @return CORS配置源
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();

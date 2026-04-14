@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
     failed_login_attempts INT DEFAULT 0,
     locked_until DATETIME NULL,
     email_verified BOOLEAN DEFAULT FALSE,
+    nickname VARCHAR(50) NULL,
+    avatar_url VARCHAR(500) NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
