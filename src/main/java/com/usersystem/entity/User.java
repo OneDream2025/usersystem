@@ -3,6 +3,10 @@ package com.usersystem.entity;
 import javax.persistence.*;
 import java.time.LocalDateTime;
 
+/**
+ * 用户实体类
+ * 存储用户的基本信息，包括认证信息和账户状态
+ */
 @Entity
 @Table(name = "users")
 public class User {
@@ -19,6 +23,12 @@ public class User {
     
     @Column(nullable = false, length = 255)
     private String password;
+    
+    @Column(length = 50)
+    private String nickname;
+    
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
     
     @Column(name = "failed_login_attempts")
     private Integer failedLoginAttempts = 0;
@@ -76,6 +86,22 @@ public class User {
     
     public void setPassword(String password) {
         this.password = password;
+    }
+    
+    public String getNickname() {
+        return nickname;
+    }
+    
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
+    }
+    
+    public String getAvatarUrl() {
+        return avatarUrl;
+    }
+    
+    public void setAvatarUrl(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
     }
     
     public Integer getFailedLoginAttempts() {
