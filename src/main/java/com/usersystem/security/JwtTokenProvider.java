@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 import java.security.Key;
 import java.util.Date;
 
+/**
+ * JWT令牌提供者
+ * 负责JWT令牌的生成、解析和验证
+ */
 @Component
 public class JwtTokenProvider {
     
@@ -18,11 +22,23 @@ public class JwtTokenProvider {
     private final JwtProperties jwtProperties;
     private final Key key;
     
+    /**
+     * 构造JWT令牌提供者
+     *
+     * @param jwtProperties JWT配置属性
+     */
     public JwtTokenProvider(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
         this.key = Keys.hmacShaKeyFor(jwtProperties.getSecret().getBytes());
     }
     
+    /**
+     * 生成JWT令牌
+     *
+     * @param username 用户名
+     * @param rememberMe 是否记住我
+     * @return JWT令牌字符串
+     */
     public String generateToken(String username, boolean rememberMe) {
         Date now = new Date();
         Long expirationTime = rememberMe ? jwtProperties.getRememberMeExpiration() : jwtProperties.getExpiration();
@@ -36,6 +52,12 @@ public class JwtTokenProvider {
                 .compact();
     }
     
+    /**
+     * 从令牌中获取用户名
+     *
+     * @param token JWT令牌
+     * @return 用户名
+     */
     public String getUsernameFromToken(String token) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(key)
@@ -46,6 +68,12 @@ public class JwtTokenProvider {
         return claims.getSubject();
     }
     
+    /**
+     * 验证令牌有效性
+     *
+     * @param token JWT令牌
+     * @return 是否有效
+     */
     public boolean validateToken(String token) {
         try {
             Jwts.parserBuilder()
@@ -65,6 +93,12 @@ public class JwtTokenProvider {
         return false;
     }
     
+    /**
+     * 获取令牌过期时间
+     *
+     * @param rememberMe 是否记住我
+     * @return 过期时间（毫秒）
+     */
     public Long getExpiration(boolean rememberMe) {
         return rememberMe ? jwtProperties.getRememberMeExpiration() : jwtProperties.getExpiration();
     }

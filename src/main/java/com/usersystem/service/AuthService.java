@@ -1,5 +1,6 @@
 package com.usersystem.service;
 
+import com.usersystem.constant.Constants;
 import com.usersystem.dto.AuthResponse;
 import com.usersystem.dto.LoginRequest;
 import com.usersystem.dto.RegisterRequest;
@@ -19,12 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+/**
+ * 认证服务类
+ * 提供用户注册、登录等核心认证功能
+ */
 @Service
 public class AuthService {
     
     private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
-    private static final int MAX_LOGIN_ATTEMPTS = 5;
-    private static final int LOCK_DURATION_MINUTES = 30;
     
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -41,6 +44,13 @@ public class AuthService {
         this.authenticationManager = authenticationManager;
     }
     
+    /**
+     * 用户注册
+     * 创建新用户账户并发送确认邮件
+     *
+     * @param request 注册请求，包含用户名、邮箱和密码
+     * @return 包含JWT令牌和用户信息的认证响应
+     */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -70,6 +80,13 @@ public class AuthService {
         return new AuthResponse(token, expiresIn, savedUser.getUsername(), savedUser.getEmail());
     }
     
+    /**
+     * 用户登录
+     * 验证用户凭证，处理账户锁定逻辑，返回JWT令牌
+     *
+     * @param request 登录请求，包含用户名/邮箱、密码和记住我选项
+     * @return 包含JWT令牌和用户信息的认证响应
+     */
     @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByUsernameOrEmail(request.getUsernameOrEmail(), request.getUsernameOrEmail())
@@ -109,25 +126,37 @@ public class AuthService {
         return new AuthResponse(token, expiresIn, user.getUsername(), user.getEmail());
     }
     
+    /**
+     * 处理登录失败
+     * 记录失败次数，超过最大尝试次数后锁定账户
+     *
+     * @param user 用户实体
+     */
     private void handleFailedLogin(User user) {
         int attempts = user.getFailedLoginAttempts() + 1;
         user.setFailedLoginAttempts(attempts);
         
-        if (attempts >= MAX_LOGIN_ATTEMPTS) {
-            user.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES));
+        if (attempts >= Constants.MAX_LOGIN_ATTEMPTS) {
+            user.setLockedUntil(LocalDateTime.now().plusMinutes(Constants.LOCK_DURATION_MINUTES));
             logger.warn("账户已被锁定: username={}, attempts={}", user.getUsername(), attempts);
         }
         
         userRepository.save(user);
         
-        if (attempts >= MAX_LOGIN_ATTEMPTS) {
-            throw new BusinessException("密码错误次数过多，账户已被锁定30分钟");
+        if (attempts >= Constants.MAX_LOGIN_ATTEMPTS) {
+            throw new BusinessException("密码错误次数过多，账户已被锁定" + Constants.LOCK_DURATION_MINUTES + "分钟");
         } else {
-            int remainingAttempts = MAX_LOGIN_ATTEMPTS - attempts;
+            int remainingAttempts = Constants.MAX_LOGIN_ATTEMPTS - attempts;
             throw new BusinessException("密码错误，还剩 " + remainingAttempts + " 次尝试机会");
         }
     }
     
+    /**
+     * 模拟发送确认邮件
+     * 打印邮件发送日志
+     *
+     * @param user 用户实体
+     */
     private void sendConfirmationEmail(User user) {
         logger.info("=== 模拟发送确认邮件 ===");
         logger.info("收件人: {}", user.getEmail());
