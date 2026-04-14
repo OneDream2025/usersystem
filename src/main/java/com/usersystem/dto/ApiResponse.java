@@ -26,6 +26,13 @@ public class ApiResponse<T> {
         return response;
     }
     
+    public static ApiResponse<Void> success(String message) {
+        ApiResponse<Void> response = new ApiResponse<>();
+        response.setSuccess(true);
+        response.setMessage(message);
+        return response;
+    }
+    
     public static <T> ApiResponse<T> error(String message) {
         ApiResponse<T> response = new ApiResponse<>();
         response.setSuccess(false);

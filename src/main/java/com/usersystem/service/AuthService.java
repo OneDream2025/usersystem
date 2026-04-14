@@ -1,5 +1,6 @@
 package com.usersystem.service;
 
+import com.usersystem.constant.Constants;
 import com.usersystem.dto.AuthResponse;
 import com.usersystem.dto.LoginRequest;
 import com.usersystem.dto.RegisterRequest;
@@ -19,12 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+/**
+ * 认证服务类
+ * 提供用户注册、登录、密码重置等认证相关功能
+ */
 @Service
 public class AuthService {
     
     private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
-    private static final int MAX_LOGIN_ATTEMPTS = 5;
-    private static final int LOCK_DURATION_MINUTES = 30;
     
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -41,6 +44,13 @@ public class AuthService {
         this.authenticationManager = authenticationManager;
     }
     
+    /**
+     * 用户注册
+     * 验证用户名和邮箱唯一性，创建用户账户并发送确认邮件
+     *
+     * @param request 注册请求信息，包含用户名、邮箱和密码
+     * @return 认证响应，包含JWT令牌和用户信息
+     */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -70,6 +80,13 @@ public class AuthService {
         return new AuthResponse(token, expiresIn, savedUser.getUsername(), savedUser.getEmail());
     }
     
+    /**
+     * 用户登录
+     * 支持用户名或邮箱登录，实现账户锁定机制和记住我功能
+     *
+     * @param request 登录请求信息，包含用户名/邮箱和密码
+     * @return 认证响应，包含JWT令牌和用户信息
+     */
     @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByUsernameOrEmail(request.getUsernameOrEmail(), request.getUsernameOrEmail())
@@ -113,17 +130,17 @@ public class AuthService {
         int attempts = user.getFailedLoginAttempts() + 1;
         user.setFailedLoginAttempts(attempts);
         
-        if (attempts >= MAX_LOGIN_ATTEMPTS) {
-            user.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES));
+        if (attempts >= Constants.MAX_LOGIN_ATTEMPTS) {
+            user.setLockedUntil(LocalDateTime.now().plusMinutes(Constants.LOCK_DURATION_MINUTES));
             logger.warn("账户已被锁定: username={}, attempts={}", user.getUsername(), attempts);
         }
         
         userRepository.save(user);
         
-        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+        if (attempts >= Constants.MAX_LOGIN_ATTEMPTS) {
             throw new BusinessException("密码错误次数过多，账户已被锁定30分钟");
         } else {
-            int remainingAttempts = MAX_LOGIN_ATTEMPTS - attempts;
+            int remainingAttempts = Constants.MAX_LOGIN_ATTEMPTS - attempts;
             throw new BusinessException("密码错误，还剩 " + remainingAttempts + " 次尝试机会");
         }
     }
